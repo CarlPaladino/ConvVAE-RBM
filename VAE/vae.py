@@ -1,6 +1,12 @@
 import numpy as np
 
 
+class VAE:
+    def __init__(self):
+        self.encoder = None
+        self.decoder = None
+
+
 def convolve_image(image, kernel, bias=0.0, stride=1, padding=0):
     height, width = image.shape
     kernel_height, kernel_width = kernel.shape

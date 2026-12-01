@@ -3,8 +3,8 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-
 from utils import load_checkpoint, load_images
+
 from vae import decode, encode
 
 
