@@ -3,6 +3,20 @@ import pickle
 from pathlib import Path
 
 import numpy as np
+from decoder import Decoder
+from encoder import Encoder
+from layers import ConvolutionalLayer
+
+
+class _CheckpointUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        # Classes saved from a script must also load when VAE is imported as a package.
+        classes = {"Encoder": ("encoder", Encoder), "Decoder": ("decoder", Decoder), "ConvolutionalLayer": ("layers", ConvolutionalLayer)}
+        if name in classes:
+            source_module, cls = classes[name]
+            if module in (source_module, f"VAE.{source_module}"):
+                return cls
+        return super().find_class(module, name)
 
 
 def load_images(path, height=28, width=28, limit=None):
@@ -47,4 +61,4 @@ def save_checkpoint(path, encoder, decoder, rng, epoch, history, learning_rate, 
 
 def load_checkpoint(path):
     with open(path, "rb") as file:
-        return pickle.load(file)
+        return _CheckpointUnpickler(file).load()

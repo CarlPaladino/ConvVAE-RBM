@@ -1,7 +1,5 @@
 from pathlib import Path
 
-from vae import decode, encode
-
 
 def save_reconstructions(path, inputs, encoder, decoder, epoch, sample_count=5):
     sample_count = min(sample_count, len(inputs))
@@ -25,8 +23,8 @@ def save_reconstructions(path, inputs, encoder, decoder, epoch, sample_count=5):
 
         for sample_index in range(sample_count):
             original = inputs[sample_index]
-            mean, _, _ = encode(original, encoder)
-            reconstruction, _ = decode(mean, decoder)
+            mean, _ = encoder.encode(original)
+            reconstruction = decoder.decode(mean)
             left = left_margin + sample_index * cell_width
             file.write(f'<text x="{left}" y="55" font-family="sans-serif" font-size="14">Sample {sample_index + 1}</text>\n')
 

@@ -1,11 +1,16 @@
 import argparse
+import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from utils import load_checkpoint, load_images
 
-from vae import decode, encode
+if __package__:
+    from .utils import load_checkpoint, load_images
+else:
+    # Use the same checkpoint class paths with direct and module execution.
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from VAE.utils import load_checkpoint, load_images
 
 
 def latest_checkpoint():
@@ -16,24 +21,24 @@ def latest_checkpoint():
 
 
 def generate_characters(decoder, count, rng):
-    latent_size = decoder["weights"].shape[0]
+    latent_size = decoder.latent_size
     latent_vectors = rng.normal(0.0, 1.0, size=(count, latent_size))
     images = []
 
     for index in range(count):
-        image, _ = decode(latent_vectors[index], decoder)
+        image = decoder.decode(latent_vectors[index])
         images.append(image)
 
     return np.array(images), latent_vectors
 
 
 def encode_images(inputs, encoder):
-    latent_size = len(encoder["mean_biases"])
+    latent_size = encoder.latent_size
     means = np.empty((len(inputs), latent_size))
     standard_deviations = np.empty(means.shape)
 
     for index in range(len(inputs)):
-        mean, log_variance, _ = encode(inputs[index], encoder)
+        mean, log_variance = encoder.encode(inputs[index])
         means[index] = mean
         standard_deviations[index] = np.exp(0.5 * log_variance)
 
