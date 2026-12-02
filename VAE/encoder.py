@@ -1,62 +1,38 @@
-﻿import functions
-from layers import ConvolutionalLayer
+from torch import nn
 
 
-class Encoder:
-    def __init__(self, image_shape, filter_counts, latent_size, rng, kernel_size, stride, padding):
+class Encoder(nn.Module):
+    def __init__(self, image_shape, filter_counts, latent_size, kernel_size, stride, padding):
+        super().__init__()
         self.image_shape = tuple(image_shape)
         channels, height, width = self.image_shape
 
         filter_counts = tuple(filter_counts)
         self.latent_size = latent_size
 
-        self.convolutional_layers = []
+        self.convolutional_layers = nn.ModuleList()
 
         for filter_count in filter_counts:
-            layer = ConvolutionalLayer(channels, filter_count, kernel_size, stride, padding, rng)
+            layer = nn.Conv2d(channels, filter_count, kernel_size, stride, padding)
+            nn.init.kaiming_normal_(layer.weight, nonlinearity="relu")
+            nn.init.zeros_(layer.bias)
             self.convolutional_layers.append(layer)
-            height = layer.convolution_output_size(height, kernel_size, stride, padding)
-            width = layer.convolution_output_size(width, kernel_size, stride, padding)
+            height = (height + 2 * padding - kernel_size) // stride + 1
+            width = (width + 2 * padding - kernel_size) // stride + 1
             channels = filter_count
 
         self.feature_shape = (channels, height, width)
         feature_count = channels * height * width
-        self.mean_weights, self.mean_biases = functions.initialize_dense(feature_count, latent_size, rng)
-        self.log_variance_weights, self.log_variance_biases = functions.initialize_dense(feature_count, latent_size, rng)
+        self.mean = nn.Linear(feature_count, latent_size)
+        self.log_variance = nn.Linear(feature_count, latent_size)
+        for layer in (self.mean, self.log_variance):
+            nn.init.normal_(layer.weight, std=feature_count**-0.5)
+            nn.init.zeros_(layer.bias)
 
-        self.features = None
-        self.mean_weight_gradients = None
-        self.mean_bias_gradients = None
-        self.log_variance_weight_gradients = None
-        self.log_variance_bias_gradients = None
-
-    def encode(self, inputs):
-        if inputs.shape != self.image_shape:
-            raise ValueError(f"Expected image shape {self.image_shape}, got {inputs.shape}")
+    def forward(self, inputs):
         current = inputs
         for layer in self.convolutional_layers:
-            layer.feature_maps = layer.convolve(current)
-            current = functions.activate_feature_maps(layer.feature_maps)
+            current = nn.functional.relu(layer(current))
 
-        self.features = functions.flatten(current)
-        mean = functions.dense(self.features, self.mean_weights, self.mean_biases)
-        log_variance = functions.dense(self.features, self.log_variance_weights, self.log_variance_biases)
-        return mean, log_variance
-
-    def encode_backward(self, mean_gradients, log_variance_gradients):
-        mean_feature_gradients, self.mean_weight_gradients, self.mean_bias_gradients = functions.dense_backward(self.features, self.mean_weights, mean_gradients)
-        variance_feature_gradients, self.log_variance_weight_gradients, self.log_variance_bias_gradients = functions.dense_backward(self.features, self.log_variance_weights, log_variance_gradients)
-        current_gradients = functions.unflatten(mean_feature_gradients + variance_feature_gradients, *self.feature_shape)
-
-        for layer in reversed(self.convolutional_layers):
-            convolution_gradients = functions.activate_feature_maps_backward(layer.feature_maps, current_gradients)
-            current_gradients = layer.backward(convolution_gradients)
-        return current_gradients
-
-    def update_encoder(self, learning_rate):
-        functions.update_parameter(self.mean_weights, self.mean_weight_gradients, learning_rate)
-        functions.update_parameter(self.mean_biases, self.mean_bias_gradients, learning_rate)
-        functions.update_parameter(self.log_variance_weights, self.log_variance_weight_gradients, learning_rate)
-        functions.update_parameter(self.log_variance_biases, self.log_variance_bias_gradients, learning_rate)
-        for layer in self.convolutional_layers:
-            layer.update(learning_rate)
+        features = current.flatten(start_dim=1)
+        return self.mean(features), self.log_variance(features)
