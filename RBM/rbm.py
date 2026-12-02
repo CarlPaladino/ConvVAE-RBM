@@ -1,3 +1,4 @@
+import functions
 import numpy as np
 
 # 784 pixel units (28x28 images), plus 10 one-hot label units.
@@ -5,75 +6,6 @@ import numpy as np
 # V - (B, 794): 10 one-hot class labels followed by 784 image pixels.
 # H - (B, H) where B is the batch size and H is the number of hidden units
 # W - (visible units amount, hidden units amount)
-
-
-# x - shape (B,N) where B is the batch size, N is number of features (794 when calculating visible probabilities, 10 labels + 784 pixels. OR size of hidden layer when calculating hidden probabilities)
-def sigmoid(x):
-    x = np.asarray(x, dtype=np.float32)
-    result = np.empty_like(x)
-
-    # take masks for nonnegative and negative values
-    nonnegative_mask = np.greater_equal(x, 0.0)
-    negative_mask = np.logical_not(nonnegative_mask)
-
-    # compute sigmoid for nonnegative values
-    nonnegative_values = x[nonnegative_mask]
-    result[nonnegative_mask] = 1.0 / (1.0 + np.exp(-nonnegative_values))
-
-    # compute sigmoid for negative values
-    negative_values = x[negative_mask]
-    exp_values = np.exp(negative_values)
-    result[negative_mask] = exp_values / (1.0 + exp_values)
-
-    return result
-
-
-# x - shape (B,N) where B is the batch size, N is size of hidden layer since softplus is only done on hidden inputs
-def softplus(x):
-    nonnegative_term = np.maximum(0.0, x)
-    logarithmic_term = np.log1p(np.exp(-np.abs(x)))
-
-    return nonnegative_term + logarithmic_term
-
-
-# probabilities - shape (B,N) where B is the batch size, N is number of features
-# rng - numpy random generator
-def sample_bernoulli(probabilities, rng):
-    random_values = rng.uniform(size=probabilities.shape)
-    activated_mask = np.less(random_values, probabilities)
-    binary_states = activated_mask.astype(np.float32)
-
-    return binary_states
-
-
-# separate training data into minibatches
-def iterate_minibatches(data, batch_size, rng, max_samples=None):
-    indices = rng.permutation(len(data))[:max_samples]
-    amount_samples = len(indices)
-
-    for start_index in range(0, amount_samples, batch_size):
-        end_index = start_index + batch_size
-        batch_indices = indices[start_index:end_index]
-
-        yield data[batch_indices]
-
-
-# normalize data and intialize both train and test sets
-def prepare_data():
-    train = np.loadtxt("data/raw/emnist-digits-train.csv", delimiter=",", dtype=np.float32)
-    test = np.loadtxt("data/raw/emnist-digits-test.csv", delimiter=",", dtype=np.float32)
-
-    # normalize pixel values to [0,1]
-    train_pixels = train[:, 1:] / 255.0
-    test_pixels = test[:, 1:] / 255.0
-
-    train_pixels = (train_pixels >= 0.5).astype(np.float32)
-    test_pixels = (test_pixels >= 0.5).astype(np.float32)
-
-    train_pixels = np.concatenate((np.eye(10, dtype=np.float32)[train[:, 0].astype(int)], train_pixels), axis=1)
-    test_pixels = np.concatenate((np.eye(10, dtype=np.float32)[test[:, 0].astype(int)], test_pixels), axis=1)
-
-    return train_pixels, test_pixels
 
 
 class RBM:
@@ -92,13 +24,13 @@ class RBM:
     # conditional probabilities P(h | v)
     # V - shape (B, visible units size) where B is batch size
     def hidden_probabilities(self, V):
-        return sigmoid(np.dot(V, self.weights) + self.hidden_bias)
+        return functions.sigmoid(np.dot(V, self.weights) + self.hidden_bias)
 
     # conditional probabilities P(v | h)
     # H - shape (B, hidden units size) where B is batch size
     def visible_probabilities(self, H):
         visible_logits = np.dot(H, self.weights.T) + self.visible_bias
-        visible_probabilities = sigmoid(visible_logits)
+        visible_probabilities = functions.sigmoid(visible_logits)
         label_logits = visible_logits[:, 0 : self.label_units]
 
         # label scores difference after subtracting max score
@@ -113,13 +45,13 @@ class RBM:
     def sample_hidden(self, V):
         probabilities = self.hidden_probabilities(V)
 
-        return sample_bernoulli(probabilities, self.rng)
+        return functions.sample_bernoulli(probabilities, self.rng)
 
     # sample visible units given hidden units
     # H - shape (B, hidden units size) where B is batch size
     def sample_visible(self, H):
         visible_probabilities = self.visible_probabilities(H)
-        visible_states = sample_bernoulli(visible_probabilities, self.rng)
+        visible_states = functions.sample_bernoulli(visible_probabilities, self.rng)
         label_probabilities = visible_probabilities[:, 0 : self.label_units]
         cumulative_probabilities = np.cumsum(label_probabilities, axis=1)
 
@@ -143,7 +75,7 @@ class RBM:
         hidden_logits = np.dot(V, self.weights) + self.hidden_bias
 
         # combine hidden contributions to free energy
-        hidden_term = np.sum(softplus(hidden_logits), axis=1)
+        hidden_term = np.sum(functions.softplus(hidden_logits), axis=1)
         return -visible_term - hidden_term
 
     # perform one Gibbs step from visible layer to hidden layer, and back to visible layer
